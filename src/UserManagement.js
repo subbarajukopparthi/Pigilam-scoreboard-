@@ -8,6 +8,7 @@ export default function UserManagement({ onNav, currentRole = 'organizer' }) {
   const [loading, setLoading] = useState(false);
 
   const isOrganizer = currentRole === 'organizer';
+  const PRIMARY_ADMIN_EMAIL = 'subbarajukopparthi@gmail.com';
 
   const handleAssignRole = async (e) => {
     e.preventDefault();
@@ -18,7 +19,28 @@ export default function UserManagement({ onNav, currentRole = 'organizer' }) {
     setFeedback({ type: '', text: '' });
 
     try {
-      // 1. Get user by email
+      // 1. Check if the currently logged-in user is the primary admin
+      const { data: { user }, error: authError } = await supabase.auth.getUser();
+      if (authError || !user || user.email.toLowerCase() !== PRIMARY_ADMIN_EMAIL.toLowerCase()) {
+        setFeedback({
+          type: 'error',
+          text: 'Unauthorized: Only the primary admin can assign roles.',
+        });
+        setLoading(false);
+        return;
+      }
+
+      // 2. Protect primary admin account from being modified
+      if (trimmedEmail === PRIMARY_ADMIN_EMAIL.toLowerCase()) {
+        setFeedback({
+          type: 'error',
+          text: 'Cannot modify the primary admin account.',
+        });
+        setLoading(false);
+        return;
+      }
+
+      // 3. Get user by email
       const { data, error: userError } = await supabase
         .from('profiles')
         .select('id')
@@ -34,13 +56,11 @@ export default function UserManagement({ onNav, currentRole = 'organizer' }) {
         return;
       }
 
-      // 2. Upsert user role
+      // 4. Update role directly in 'profiles' table
       const { error: roleError } = await supabase
-        .from('user_roles')
-        .upsert(
-          { user_id: data.id, role },
-          { onConflict: 'user_id' }
-        );
+        .from('profiles')
+        .update({ role })
+        .eq('id', data.id);
 
       if (roleError) {
         setFeedback({

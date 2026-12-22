@@ -20,7 +20,8 @@ import PlayerProfile from './PlayerProfile';
 export default function App() {
   const [user, setUser] = useState(null);
   const [activePage, setActivePage] = useState('dashboard');
-  const [userRole, setUserRole] = useState('organizer');
+  const [userRole, setUserRole] = useState('player');
+  const [isAdmin, setIsAdmin] = useState(false);
   const [isDarkMode, setIsDarkMode] = useState(() => {
     return localStorage.getItem('theme') === 'dark';
   });
@@ -48,6 +49,47 @@ export default function App() {
 
     return () => subscription.unsubscribe();
   }, []);
+
+  useEffect(() => {
+    const fetchUserRole = async () => {
+      if (!user) {
+        setIsAdmin(false);
+        setUserRole('player');
+        return;
+      }
+
+      try {
+        const { data, error } = await supabase
+          .from('profiles')
+          .select('role')
+          .eq('id', user.id)
+          .single();
+
+        if (error) {
+          console.error('Error fetching role:', error);
+          setIsAdmin(false);
+          setUserRole('player');
+          return;
+        }
+
+        console.log('User Role from Database:', data?.role);
+
+        if (data?.role === 'admin') {
+          setIsAdmin(true);
+          setUserRole('organizer');
+        } else {
+          setIsAdmin(false);
+          setUserRole('player');
+        }
+      } catch (err) {
+        console.error('Unexpected error:', err);
+        setIsAdmin(false);
+        setUserRole('player');
+      }
+    };
+
+    fetchUserRole();
+  }, [user]);
 
   const toggleButton = (
     <button
@@ -102,9 +144,15 @@ export default function App() {
       {activePage === 'stats' && <PlayerStats onNav={setActivePage} currentRole={userRole} />}
       {activePage === 'users' && <UserManagement onNav={setActivePage} currentRole={userRole} />}
 
-      <div style={{ position: 'fixed', bottom: '12px', left: '12px', zIndex: 9999, width: '216px' }}>
-        <RoleSwitcher currentRole={userRole} onSwitchRole={setUserRole} />
-      </div>
+      {isAdmin && (
+        <div style={{ position: 'fixed', bottom: '12px', left: '12px', zIndex: 9999, width: '216px' }}>
+          <RoleSwitcher
+            currentRole={userRole}
+            onSwitchRole={setUserRole}
+            isAdmin={isAdmin}
+          />
+        </div>
+      )}
 
       {toggleButton}
     </div>

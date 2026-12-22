@@ -1,12 +1,13 @@
 import React, { useState } from 'react';
 import { supabase } from './supabaseClient';
-import { Mail, Lock, User, LogIn, UserPlus, KeyRound } from 'lucide-react';
+import { Mail, Lock, User, Phone, LogIn, UserPlus, KeyRound } from 'lucide-react';
 
 export default function Auth() {
   const [loading, setLoading] = useState(false);
   const [isSignUp, setIsSignUp] = useState(false);
   const [isResetMode, setIsResetMode] = useState(false);
   const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
   const [message, setMessage] = useState('');
@@ -32,6 +33,7 @@ export default function Auth() {
           options: {
             data: {
               full_name: fullName.trim(),
+              phone: phone.trim(),
               role: 'player',
             },
           },
@@ -74,17 +76,31 @@ export default function Auth() {
 
         <form onSubmit={handleAuth} style={styles.form}>
           {isSignUp && !isResetMode && (
-            <div style={styles.inputGroup}>
-              <User size={18} color="#6b7280" />
-              <input
-                type="text"
-                placeholder="Full Name"
-                value={fullName}
-                onChange={(e) => setFullName(e.target.value)}
-                required
-                style={styles.input}
-              />
-            </div>
+            <>
+              <div style={styles.inputGroup}>
+                <User size={18} color="#6b7280" />
+                <input
+                  type="text"
+                  placeholder="Full Name"
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
+                  required
+                  style={styles.input}
+                />
+              </div>
+
+              <div style={styles.inputGroup}>
+                <Phone size={18} color="#6b7280" />
+                <input
+                  type="tel"
+                  placeholder="Phone Number"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  required
+                  style={styles.input}
+                />
+              </div>
+            </>
           )}
 
           <div style={styles.inputGroup}>

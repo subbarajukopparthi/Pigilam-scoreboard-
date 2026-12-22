@@ -1,8 +1,11 @@
 import React, { useState } from 'react';
 import { RefreshCw, X } from 'lucide-react';
 
-export default function RoleSwitcher({ currentRole, onSwitchRole }) {
+export default function RoleSwitcher({ currentRole, onSwitchRole, isAdmin = false }) {
   const [isOpen, setIsOpen] = useState(false);
+
+  // అడ్మిన్ కాకపోతే ఈ బటన్ కనిపించదు
+  if (!isAdmin) return null;
 
   const isOrganizer = currentRole === 'organizer';
   const targetRole = isOrganizer ? 'player' : 'organizer';
