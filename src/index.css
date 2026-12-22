@@ -1,0 +1,128 @@
+* {
+  box-sizing: border-box;
+}
+
+:root {
+  --bg-main: #f5f7f4;
+  --bg-card: #ffffff;
+  --bg-subtle: #f9fafb;
+  --text-primary: #111827;
+  --text-secondary: #4b5563;
+  --border-color: #e5e7eb;
+  --accent-green: #0e2418;
+  --accent-lime: #b7e849;
+}
+
+body.dark-mode {
+  --bg-main: #0a140f;
+  --bg-card: #12221a;
+  --bg-subtle: #182d22;
+  --text-primary: #f3f4f6;
+  --text-secondary: #9ca3af;
+  --border-color: #243b2f;
+}
+
+body {
+  margin: 0;
+  background-color: var(--bg-main);
+  color: var(--text-primary);
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen',
+    'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue',
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overflow-x: hidden;
+  transition: background-color 0.25s ease, color 0.25s ease;
+}
+
+code {
+  font-family: source-code-pro, Menlo, Monaco, Consolas, 'Courier New',
+    monospace;
+}
+
+/* Dark Mode Overrides (మీ Inline Styles మీద కూడా పనిచేయడానికి) */
+body.dark-mode div:has(> aside),
+body.dark-mode main {
+  background-color: var(--bg-main) !important;
+  color: var(--text-primary) !important;
+}
+
+body.dark-mode main > div:not(:first-child):not([style*="linear-gradient"]) {
+  background-color: var(--bg-card) !important;
+  border-color: var(--border-color) !important;
+  color: var(--text-primary) !important;
+}
+
+body.dark-mode strong,
+body.dark-mode h1,
+body.dark-mode h2,
+body.dark-mode h3,
+body.dark-mode label {
+  color: var(--text-primary) !important;
+}
+
+body.dark-mode input,
+body.dark-mode select,
+body.dark-mode textarea {
+  background-color: var(--bg-subtle) !important;
+  color: var(--text-primary) !important;
+  border-color: var(--border-color) !important;
+}
+
+body.dark-mode table th,
+body.dark-mode table td {
+  border-color: var(--border-color) !important;
+  color: var(--text-primary) !important;
+}
+
+/* Mobile Responsive Styles */
+@media (max-width: 768px) {
+  /* Sidebar & Main content ni okadani kinda okati vachela cheyadam */
+  div:has(> aside) {
+    flex-direction: column !important;
+  }
+
+  /* Sidebar ni mobile lo Top Menu bar la marchadam */
+  aside {
+    width: 100% !important;
+    padding: 16px !important;
+  }
+
+  /* Navigation links horizontal ga scroll ayyela cheyadam */
+  aside nav {
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    gap: 8px !important;
+    padding-bottom: 6px;
+  }
+
+  aside nav > div {
+    white-space: nowrap !important;
+    flex-shrink: 0 !important;
+    padding: 8px 12px !important;
+    font-size: 13px !important;
+  }
+
+  /* Main content padding tagginchi full width ivvadam */
+  main {
+    padding: 16px !important;
+    width: 100% !important;
+    max-width: 100% !important;
+  }
+
+  /* Tables mobile screen bayataki vellakunda scroll ayyela */
+  table {
+    display: block;
+    overflow-x: auto;
+    white-space: nowrap;
+  }
+
+  h1 {
+    font-size: 22px !important;
+  }
+
+  h2 {
+    font-size: 18px !important;
+  }
+}
