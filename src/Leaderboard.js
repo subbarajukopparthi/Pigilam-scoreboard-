@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { supabase } from './supabaseClient';
 
 export default function Leaderboard({ onNav, currentRole = 'organizer' }) {
@@ -8,7 +8,7 @@ export default function Leaderboard({ onNav, currentRole = 'organizer' }) {
 
   const isOrganizer = currentRole === 'organizer';
 
-  const fetchLeaderboard = async (sortField = sortBy) => {
+  const fetchLeaderboard = useCallback(async (sortField) => {
     setLoading(true);
     try {
       const { data, error } = await supabase
@@ -33,11 +33,11 @@ export default function Leaderboard({ onNav, currentRole = 'organizer' }) {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     fetchLeaderboard(sortBy);
-  }, [sortBy]);
+  }, [sortBy, fetchLeaderboard]);
 
   const getRankBadgeStyle = (index) => {
     if (index === 0) return { backgroundColor: '#b7e849', color: '#0e2418' }; // #1

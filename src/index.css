@@ -44,7 +44,7 @@ code {
     monospace;
 }
 
-/* Dark Mode Overrides (మీ Inline Styles మీద కూడా పనిచేయడానికి) */
+/* Dark Mode Overrides */
 body.dark-mode div:has(> aside),
 body.dark-mode main {
   background-color: var(--bg-main) !important;
@@ -81,20 +81,17 @@ body.dark-mode table td {
 
 /* Mobile Responsive Styles */
 @media (max-width: 768px) {
-  /* Sidebar & Main content ని ఒకదాని కింద ఒకటి వచ్చేలా చేయడం */
   div:has(> aside) {
     flex-direction: column !important;
     width: 100% !important;
     overflow-x: hidden !important;
   }
 
-  /* Sidebar ని mobile లో Top Menu bar లా మార్చడం */
   aside {
     width: 100% !important;
     padding: 14px 12px !important;
   }
 
-  /* Navigation links horizontal గా నీట్‌గా scroll అయ్యేలా */
   aside nav {
     flex-direction: row !important;
     flex-wrap: nowrap !important;
@@ -111,7 +108,6 @@ body.dark-mode table td {
     font-size: 13px !important;
   }
 
-  /* Main content padding తగ్గించి full width ఇవ్వడం */
   main {
     padding: 14px 12px 80px 12px !important;
     width: 100% !important;
@@ -119,34 +115,29 @@ body.dark-mode table td {
     overflow-x: hidden !important;
   }
 
-  /* Scoreboard & Cards లోపలి flex box లు పక్కకు వెళ్ళకుండా wrap అవ్వడానికి */
   main div[style*="display: flex"],
   main div[style*="display:flex"] {
     flex-wrap: wrap !important;
     max-width: 100% !important;
   }
 
-  /* Scoreboard / Grids మొబైల్‌లో 1 column లేదా 2 clean columns లో సెట్ అవ్వడానికి */
   main div[style*="display: grid"],
   main div[style*="display:grid"] {
     grid-template-columns: 1fr !important;
   }
 
-  /* Fixed width ఉన్న cards, forms మొబైల్ స్క్రీన్‌కు తగ్గట్టు fit అవ్వడానికి */
   main > div,
   main form {
     max-width: 100% !important;
     width: 100% !important;
   }
 
-  /* Inputs & Buttons మొబైల్‌లో నీట్‌గా కనిపించడానికి */
   input,
   select,
   textarea {
     max-width: 100% !important;
   }
 
-  /* Tables mobile screen బయటకు వెళ్ళకుండా లోపలే scroll అయ్యేలా */
   table {
     display: block !important;
     width: 100% !important;

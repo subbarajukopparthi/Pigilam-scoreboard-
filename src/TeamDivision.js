@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { supabase } from './supabaseClient';
-import { Shield, Plus } from 'lucide-react';
+import { Shield, Plus, Users, Trash2, UserPlus, UserMinus, X } from 'lucide-react';
 
 const COLOR_SWATCHES = [
   '#0e2418', '#b7e849', '#ef4444', '#f59e0b',
@@ -9,27 +9,38 @@ const COLOR_SWATCHES = [
 
 export default function TeamDivision({ onNav, currentRole = 'organizer' }) {
   const [teams, setTeams] = useState([]);
+  const [players, setPlayers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
+  const [selectedTeam, setSelectedTeam] = useState(null);
+  const [feedback, setFeedback] = useState({ type: '', text: '' });
 
   const [name, setName] = useState('');
   const [homeGround, setHomeGround] = useState('');
   const [teamColor, setTeamColor] = useState('#0e2418');
   const [customColor, setCustomColor] = useState('#0e2418');
   const [formLoading, setFormLoading] = useState(false);
+  const [actionLoading, setActionLoading] = useState(false);
 
   const isOrganizer = currentRole === 'organizer';
 
   useEffect(() => {
-    fetchTeams();
+    fetchData();
   }, []);
 
-  const fetchTeams = async () => {
+  const fetchData = async () => {
+    setLoading(true);
     try {
-      const { data } = await supabase.from('teams').select('*').order('name', { ascending: true });
-      setTeams(data || []);
+      const [teamsRes, playersRes] = await Promise.all([
+        supabase.from('teams').select('*').order('name', { ascending: true }),
+        supabase.from('players').select('*').order('name', { ascending: true })
+      ]);
+
+      if (!teamsRes.error) setTeams(teamsRes.data || []);
+      if (!playersRes.error) setPlayers(playersRes.data || []);
     } catch (err) {
-      console.error('Error fetching teams:', err);
+      console.error('Error fetching data:', err);
+      setFeedback({ type: 'error', text: 'Failed to load teams or players.' });
     } finally {
       setLoading(false);
     }
@@ -40,6 +51,7 @@ export default function TeamDivision({ onNav, currentRole = 'organizer' }) {
     if (!name.trim() || !isOrganizer) return;
 
     setFormLoading(true);
+    setFeedback({ type: '', text: '' });
     try {
       const { error } = await supabase.from('teams').insert([{
         name: name.trim(),
@@ -52,13 +64,63 @@ export default function TeamDivision({ onNav, currentRole = 'organizer' }) {
       setShowModal(false);
       setName('');
       setHomeGround('');
-      fetchTeams();
+      setTeamColor('#0e2418');
+      setFeedback({ type: 'success', text: 'New team created successfully!' });
+      fetchData();
     } catch (err) {
       console.error('Error creating team:', err);
+      setFeedback({ type: 'error', text: `Failed to create team: ${err.message}` });
     } finally {
       setFormLoading(false);
     }
   };
+
+  const handleDeleteTeam = async (teamId, teamName) => {
+    if (!isOrganizer) return;
+    const confirmed = window.confirm(`Are you sure you want to delete "${teamName}"? Players in this team will become unassigned.`);
+    if (!confirmed) return;
+
+    try {
+      const { error } = await supabase.from('teams').delete().eq('id', teamId);
+      if (error) throw error;
+
+      setFeedback({ type: 'success', text: `Team "${teamName}" deleted.` });
+      if (selectedTeam?.id === teamId) setSelectedTeam(null);
+      fetchData();
+    } catch (err) {
+      console.error('Error deleting team:', err);
+      setFeedback({ type: 'error', text: `Failed to delete team: ${err.message}` });
+    }
+  };
+
+  const handleAssignPlayer = async (playerId, teamId) => {
+    if (!isOrganizer) return;
+    setActionLoading(true);
+    setFeedback({ type: '', text: '' });
+    try {
+      const { error } = await supabase
+        .from('players')
+        .update({ team_id: teamId })
+        .eq('id', playerId);
+
+      if (error) throw error;
+
+      setPlayers((prev) =>
+        prev.map((p) => (p.id === playerId ? { ...p, team_id: teamId } : p))
+      );
+    } catch (err) {
+      console.error('Error updating player team:', err);
+      setFeedback({
+        type: 'error',
+        text: `Failed to assign player: ${err.message}. Make sure "team_id" column exists in the players table.`
+      });
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const getTeamPlayers = (teamId) => players.filter((p) => p.team_id === teamId);
+  const unassignedPlayers = players.filter((p) => !p.team_id);
 
   return (
     <div style={styles.layout}>
@@ -95,7 +157,7 @@ export default function TeamDivision({ onNav, currentRole = 'organizer' }) {
         <div style={styles.headerRow}>
           <div>
             <h1 style={styles.pageTitle}>Team Division</h1>
-            <p style={styles.pageSubtitle}>Manage club teams and customize team colors</p>
+            <p style={styles.pageSubtitle}>Create village/club teams, customize colors, and assign registered players.</p>
           </div>
           {isOrganizer && (
             <button style={styles.primaryBtn} onClick={() => setShowModal(true)}>
@@ -103,6 +165,12 @@ export default function TeamDivision({ onNav, currentRole = 'organizer' }) {
             </button>
           )}
         </div>
+
+        {feedback.text && (
+          <div style={feedback.type === 'error' ? styles.errorBanner : styles.successBanner}>
+            {feedback.text}
+          </div>
+        )}
 
         <div style={styles.card}>
           {loading ? (
@@ -119,15 +187,43 @@ export default function TeamDivision({ onNav, currentRole = 'organizer' }) {
             </div>
           ) : (
             <div style={styles.grid}>
-              {teams.map((t) => (
-                <div key={t.id} style={styles.teamCard}>
-                  <div style={{ ...styles.colorBand, backgroundColor: t.color || '#0e2418' }} />
-                  <div style={styles.teamInfo}>
-                    <h3 style={styles.teamName}>{t.name}</h3>
-                    <p style={styles.ground}>{t.home_ground || 'No home ground specified'}</p>
+              {teams.map((t) => {
+                const teamPlayers = getTeamPlayers(t.id);
+                return (
+                  <div key={t.id} style={styles.teamCard}>
+                    <div style={{ ...styles.colorBand, backgroundColor: t.color || '#0e2418' }} />
+                    <div style={styles.teamInfo}>
+                      <div style={styles.teamHeaderRow}>
+                        <h3 style={styles.teamName}>{t.name}</h3>
+                        <span style={styles.playerCountBadge}>
+                          <Users size={12} /> {teamPlayers.length}
+                        </span>
+                      </div>
+                      <p style={styles.ground}>{t.home_ground || 'No home ground specified'}</p>
+
+                      {isOrganizer && (
+                        <div style={styles.teamActions}>
+                          <button
+                            type="button"
+                            style={styles.manageBtn}
+                            onClick={() => setSelectedTeam(t)}
+                          >
+                            <Users size={14} /> Manage Players
+                          </button>
+                          <button
+                            type="button"
+                            style={styles.deleteBtn}
+                            onClick={() => handleDeleteTeam(t.id, t.name)}
+                            title="Delete Team"
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
+                      )}
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>
@@ -140,10 +236,10 @@ export default function TeamDivision({ onNav, currentRole = 'organizer' }) {
 
               <form onSubmit={handleCreateTeam} style={styles.form}>
                 <div style={styles.formGroup}>
-                  <label style={styles.label}>Team Name *</label>
+                  <label style={styles.label}>Team / Village Name *</label>
                   <input
                     type="text"
-                    placeholder="e.g. Mumbai Indians"
+                    placeholder="e.g. Pigilam Royals"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     style={styles.input}
@@ -155,7 +251,7 @@ export default function TeamDivision({ onNav, currentRole = 'organizer' }) {
                   <label style={styles.label}>Home Ground</label>
                   <input
                     type="text"
-                    placeholder="e.g. Wankhede Stadium"
+                    placeholder="e.g. Village Main Ground"
                     value={homeGround}
                     onChange={(e) => setHomeGround(e.target.value)}
                     style={styles.input}
@@ -202,6 +298,91 @@ export default function TeamDivision({ onNav, currentRole = 'organizer' }) {
                   </button>
                 </div>
               </form>
+            </div>
+          </div>
+        )}
+
+        {/* Manage Team Players Modal */}
+        {selectedTeam && (
+          <div style={styles.modalBackdrop}>
+            <div style={{ ...styles.modal, maxWidth: '520px' }}>
+              <div style={styles.modalHeader}>
+                <div>
+                  <h2 style={{ ...styles.modalTitle, margin: 0 }}>{selectedTeam.name}</h2>
+                  <p style={{ margin: '4px 0 0 0', fontSize: '13px', color: '#6b7280' }}>
+                    Assign or remove registered players
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedTeam(null)}
+                  style={styles.closeIconBtn}
+                >
+                  <X size={18} />
+                </button>
+              </div>
+
+              <div style={styles.playerSection}>
+                <h4 style={styles.subSectionTitle}>
+                  Current Squad ({getTeamPlayers(selectedTeam.id).length})
+                </h4>
+                {getTeamPlayers(selectedTeam.id).length === 0 ? (
+                  <p style={styles.mutedSmall}>No players assigned to this team yet.</p>
+                ) : (
+                  <div style={styles.playerList}>
+                    {getTeamPlayers(selectedTeam.id).map((p) => (
+                      <div key={p.id} style={styles.playerRow}>
+                        <div>
+                          <div style={styles.playerName}>{p.name}</div>
+                          <div style={styles.playerMeta}>{p.role || 'Player'}</div>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={actionLoading}
+                          onClick={() => handleAssignPlayer(p.id, null)}
+                          style={styles.removePlayerBtn}
+                        >
+                          <UserMinus size={14} /> Remove
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div style={styles.playerSection}>
+                <h4 style={styles.subSectionTitle}>
+                  Available Players ({unassignedPlayers.length})
+                </h4>
+                {unassignedPlayers.length === 0 ? (
+                  <p style={styles.mutedSmall}>All registered players are already assigned to teams.</p>
+                ) : (
+                  <div style={styles.playerList}>
+                    {unassignedPlayers.map((p) => (
+                      <div key={p.id} style={styles.playerRow}>
+                        <div>
+                          <div style={styles.playerName}>{p.name}</div>
+                          <div style={styles.playerMeta}>{p.role || 'Player'}</div>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={actionLoading}
+                          onClick={() => handleAssignPlayer(p.id, selectedTeam.id)}
+                          style={styles.addPlayerBtn}
+                        >
+                          <UserPlus size={14} /> Add
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div style={styles.actions}>
+                <button type="button" style={styles.submitBtn} onClick={() => setSelectedTeam(null)}>
+                  Done
+                </button>
+              </div>
             </div>
           </div>
         )}
@@ -313,6 +494,26 @@ const styles = {
     gap: '8px',
     cursor: 'pointer',
   },
+  successBanner: {
+    padding: '12px 16px',
+    borderRadius: '10px',
+    backgroundColor: '#ecfccb',
+    border: '1px solid #bef264',
+    color: '#3f6212',
+    fontSize: '14px',
+    fontWeight: '600',
+    marginBottom: '20px',
+  },
+  errorBanner: {
+    padding: '12px 16px',
+    borderRadius: '10px',
+    backgroundColor: '#fee2e2',
+    border: '1px solid #fca5a5',
+    color: '#991b1b',
+    fontSize: '14px',
+    fontWeight: '600',
+    marginBottom: '20px',
+  },
   card: {
     backgroundColor: '#ffffff',
     borderRadius: '14px',
@@ -350,16 +551,65 @@ const styles = {
   teamInfo: {
     padding: '16px',
   },
+  teamHeaderRow: {
+    display: 'flex',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: '8px',
+  },
   teamName: {
     fontSize: '16px',
     fontWeight: '700',
     color: '#0e2418',
     margin: 0,
   },
+  playerCountBadge: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '4px',
+    fontSize: '12px',
+    fontWeight: '700',
+    padding: '3px 8px',
+    borderRadius: '999px',
+    backgroundColor: '#ecfccb',
+    color: '#3f6212',
+  },
   ground: {
     fontSize: '13px',
     color: '#6b7280',
-    margin: '4px 0 0 0',
+    margin: '4px 0 12px 0',
+  },
+  teamActions: {
+    display: 'flex',
+    gap: '8px',
+    borderTop: '1px solid #f3f4f6',
+    paddingTop: '12px',
+  },
+  manageBtn: {
+    flex: 1,
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: '6px',
+    padding: '8px 12px',
+    backgroundColor: '#f3f4f6',
+    color: '#0e2418',
+    border: '1px solid #e5e7eb',
+    borderRadius: '8px',
+    fontSize: '13px',
+    fontWeight: '600',
+    cursor: 'pointer',
+  },
+  deleteBtn: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: '8px 10px',
+    backgroundColor: '#fee2e2',
+    color: '#dc2626',
+    border: '1px solid #fecaca',
+    borderRadius: '8px',
+    cursor: 'pointer',
   },
   modalBackdrop: {
     position: 'fixed',
@@ -380,7 +630,23 @@ const styles = {
     borderRadius: '14px',
     maxWidth: '450px',
     width: '100%',
+    maxHeight: '85vh',
+    overflowY: 'auto',
     boxShadow: '0 4px 12px rgba(0,0,0,0.15)',
+  },
+  modalHeader: {
+    display: 'flex',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    marginBottom: '18px',
+  },
+  closeIconBtn: {
+    background: '#f3f4f6',
+    border: 'none',
+    borderRadius: '8px',
+    padding: '6px',
+    cursor: 'pointer',
+    color: '#374151',
   },
   modalTitle: {
     margin: '0 0 20px 0',
@@ -434,6 +700,71 @@ const styles = {
     height: '32px',
     cursor: 'pointer',
     background: 'none',
+  },
+  playerSection: {
+    marginBottom: '18px',
+  },
+  subSectionTitle: {
+    margin: '0 0 10px 0',
+    fontSize: '14px',
+    fontWeight: '700',
+    color: '#0e2418',
+  },
+  mutedSmall: {
+    fontSize: '13px',
+    color: '#6b7280',
+    margin: 0,
+  },
+  playerList: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '8px',
+    maxHeight: '180px',
+    overflowY: 'auto',
+  },
+  playerRow: {
+    display: 'flex',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    padding: '10px 12px',
+    backgroundColor: '#f9fafb',
+    border: '1px solid #e5e7eb',
+    borderRadius: '8px',
+  },
+  playerName: {
+    fontSize: '14px',
+    fontWeight: '600',
+    color: '#111827',
+  },
+  playerMeta: {
+    fontSize: '12px',
+    color: '#6b7280',
+  },
+  addPlayerBtn: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '4px',
+    padding: '6px 10px',
+    backgroundColor: '#b7e849',
+    color: '#0e2418',
+    border: 'none',
+    borderRadius: '6px',
+    fontSize: '12px',
+    fontWeight: '700',
+    cursor: 'pointer',
+  },
+  removePlayerBtn: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '4px',
+    padding: '6px 10px',
+    backgroundColor: '#fee2e2',
+    color: '#dc2626',
+    border: '1px solid #fecaca',
+    borderRadius: '6px',
+    fontSize: '12px',
+    fontWeight: '600',
+    cursor: 'pointer',
   },
   actions: {
     display: 'flex',

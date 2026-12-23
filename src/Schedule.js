@@ -1,10 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { supabase } from './supabaseClient';
-import { Plus } from 'lucide-react';
+import { Plus, Trash2 } from 'lucide-react';
+
 export default function Schedule({ onNav, currentRole = 'organizer' }) {
   const [scheduleList, setScheduleList] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
+  const [feedback, setFeedback] = useState({ type: '', text: '' });
 
   // Form state
   const [teamA, setTeamA] = useState('');
@@ -12,6 +14,12 @@ export default function Schedule({ onNav, currentRole = 'organizer' }) {
   const [overs, setOvers] = useState('20');
   const [venue, setVenue] = useState('');
   const [matchDate, setMatchDate] = useState('');
+  
+  // Specific Time states
+  const [matchHour, setMatchHour] = useState('09');
+  const [matchMinute, setMatchMinute] = useState('00');
+  const [matchPeriod, setMatchPeriod] = useState('AM');
+  
   const [submitting, setSubmitting] = useState(false);
 
   const isOrganizer = currentRole === 'organizer';
@@ -21,17 +29,20 @@ export default function Schedule({ onNav, currentRole = 'organizer' }) {
   }, []);
 
   const fetchSchedule = async () => {
+    setLoading(true);
     try {
       const { data, error } = await supabase
         .from('matches')
         .select('*')
-        .eq('status', 'upcoming')
+        .eq('status', 'scheduled')
         .order('match_date', { ascending: true });
 
       if (error) {
         console.error('Supabase matches error:', error.message);
+        setFeedback({ type: 'error', text: 'Failed to load scheduled matches.' });
+      } else {
+        setScheduleList(data || []);
       }
-      setScheduleList(data || []);
     } catch (err) {
       console.error('Error fetching schedule:', err);
     } finally {
@@ -49,6 +60,11 @@ export default function Schedule({ onNav, currentRole = 'organizer' }) {
     }
 
     setSubmitting(true);
+    setFeedback({ type: '', text: '' });
+    
+    // Combine hours, minutes and PM/AM
+    const formattedTime = `${matchHour}:${matchMinute} ${matchPeriod}`;
+
     try {
       const { error } = await supabase.from('matches').insert([{
         team_a: teamA.trim(),
@@ -56,13 +72,14 @@ export default function Schedule({ onNav, currentRole = 'organizer' }) {
         overs: Number(overs),
         venue: venue.trim() || 'TBD',
         match_date: matchDate || null,
-        status: 'upcoming',
+        match_time: formattedTime,
+        status: 'scheduled',
         current_innings: 1
       }]);
 
       if (error) {
         console.error('Insert match error:', error.message);
-        alert('Error: ' + error.message);
+        setFeedback({ type: 'error', text: 'Error: ' + error.message });
         return;
       }
 
@@ -72,11 +89,37 @@ export default function Schedule({ onNav, currentRole = 'organizer' }) {
       setOvers('20');
       setVenue('');
       setMatchDate('');
+      setMatchHour('09');
+      setMatchMinute('00');
+      setMatchPeriod('AM');
+      setFeedback({ type: 'success', text: 'Match scheduled successfully!' });
       fetchSchedule();
     } catch (err) {
       console.error('Error adding schedule:', err);
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleDeleteSchedule = async (matchId, matchName) => {
+    if (!isOrganizer) return;
+    const confirmed = window.confirm(`Are you sure you want to delete "${matchName}" from the schedule?`);
+    if (!confirmed) return;
+
+    setFeedback({ type: '', text: '' });
+    try {
+      const { error } = await supabase
+        .from('matches')
+        .delete()
+        .eq('id', matchId);
+
+      if (error) throw error;
+
+      setScheduleList((prev) => prev.filter((m) => m.id !== matchId));
+      setFeedback({ type: 'success', text: `Scheduled match "${matchName}" deleted.` });
+    } catch (err) {
+      console.error('Error deleting scheduled match:', err);
+      setFeedback({ type: 'error', text: `Failed to delete: ${err.message}` });
     }
   };
 
@@ -166,41 +209,66 @@ export default function Schedule({ onNav, currentRole = 'organizer' }) {
 
         <div style={styles.header}>
           <div style={styles.titleRow}>
-            <h1 style={styles.pageTitle}>Match Schedule</h1>
-            <span style={isOrganizer ? styles.orgBadge : styles.plrBadge}>
-              {isOrganizer ? 'ORGANIZER' : 'PLAYER'}
-            </span>
+            <div>
+              <h1 style={styles.pageTitle}>Match Schedule</h1>
+              <p style={styles.pageSubtitle}>
+                Upcoming fixtures and planned matches for Pigilam Cricket Club.
+              </p>
+            </div>
+            <div style={styles.headerRight}>
+              <span style={isOrganizer ? styles.orgBadge : styles.plrBadge}>
+                {isOrganizer ? 'ORGANIZER' : 'PLAYER'}
+              </span>
+              {isOrganizer && (
+                <button style={styles.primaryBtn} onClick={() => setShowModal(true)}>
+                  <Plus size={18} /> Add Schedule
+                </button>
+              )}
+            </div>
           </div>
-          <p style={styles.pageSubtitle}>
-            Upcoming fixtures and scheduled matches for Pigilam Cricket Club.
-          </p>
-          {isOrganizer && (
-            <button style={styles.primaryBtn} onClick={() => setShowModal(true)}>
-              <Plus size={18} /> Add Schedule
-            </button>
-          )}
         </div>
+
+        {feedback.text && (
+          <div style={feedback.type === 'error' ? styles.errorBanner : styles.successBanner}>
+            {feedback.text}
+          </div>
+        )}
 
         <div style={styles.card}>
           {loading ? (
             <p style={styles.emptyText}>Loading schedule...</p>
           ) : scheduleList.length === 0 ? (
             <div style={styles.emptyCard}>
-              No scheduled matches. Click "Add Schedule" to schedule a game.
+              No scheduled matches. Click "Add Schedule" to plan a future game.
             </div>
           ) : (
             <div style={styles.list}>
-              {scheduleList.map((m) => (
-                <div key={m.id} style={styles.listItem}>
-                  <div>
-                    <h3 style={styles.matchTeams}>{m.team_a} vs {m.team_b}</h3>
-                    <p style={styles.venueText}>
-                      {formatDate(m.match_date)} • {m.venue || 'Venue TBD'} • {m.overs || 20} Overs
-                    </p>
+              {scheduleList.map((m) => {
+                const matchLabel = `${m.team_a} vs ${m.team_b}`;
+                return (
+                  <div key={m.id} style={styles.listItem}>
+                    <div>
+                      <h3 style={styles.matchTeams}>{matchLabel}</h3>
+                      <p style={styles.venueText}>
+                        {formatDate(m.match_date)} • {m.match_time || 'Time TBD'} • {m.venue || 'Venue TBD'} • {m.overs || 20} Overs
+                      </p>
+                    </div>
+                    <div style={styles.itemActions}>
+                      <span style={styles.statusBadge}>UPCOMING</span>
+                      {isOrganizer && (
+                        <button
+                          type="button"
+                          style={styles.deleteBtn}
+                          onClick={() => handleDeleteSchedule(m.id, matchLabel)}
+                          title="Delete Scheduled Match"
+                        >
+                          <Trash2 size={15} />
+                        </button>
+                      )}
+                    </div>
                   </div>
-                  <span style={styles.statusBadge}>{(m.status || 'upcoming').toUpperCase()}</span>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>
@@ -244,6 +312,43 @@ export default function Schedule({ onNav, currentRole = 'organizer' }) {
                     onChange={(e) => setMatchDate(e.target.value)}
                     style={styles.input}
                   />
+                </div>
+
+                {/* Explicit Hour, Minute, and AM/PM selection */}
+                <div style={styles.formGroup}>
+                  <label style={styles.label}>Match Time</label>
+                  <div style={styles.timePickerContainer}>
+                    <select 
+                      value={matchHour} 
+                      onChange={(e) => setMatchHour(e.target.value)} 
+                      style={styles.selectInput}
+                    >
+                      {['01','02','03','04','05','06','07','08','09','10','11','12'].map(h => (
+                        <option key={h} value={h}>{h}</option>
+                      ))}
+                    </select>
+                    
+                    <span style={styles.timeSeparator}>:</span>
+                    
+                    <select 
+                      value={matchMinute} 
+                      onChange={(e) => setMatchMinute(e.target.value)} 
+                      style={styles.selectInput}
+                    >
+                      {['00','15','30','45'].map(m => (
+                        <option key={m} value={m}>{m}</option>
+                      ))}
+                    </select>
+
+                    <select 
+                      value={matchPeriod} 
+                      onChange={(e) => setMatchPeriod(e.target.value)} 
+                      style={styles.selectInput}
+                    >
+                      <option value="AM">AM</option>
+                      <option value="PM">PM</option>
+                    </select>
+                  </div>
                 </div>
 
                 <div style={styles.formGroup}>
@@ -388,9 +493,14 @@ const styles = {
   titleRow: {
     display: 'flex',
     alignItems: 'center',
-    gap: '12px',
-    marginBottom: '6px',
     justifyContent: 'space-between',
+    gap: '12px',
+    flexWrap: 'wrap',
+  },
+  headerRight: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '12px',
   },
   pageTitle: {
     margin: 0,
@@ -399,7 +509,7 @@ const styles = {
     color: '#0e2418',
   },
   pageSubtitle: {
-    margin: 0,
+    margin: '4px 0 0 0',
     fontSize: '14px',
     color: '#6b7280',
   },
@@ -425,7 +535,7 @@ const styles = {
     backgroundColor: '#10b981',
     color: '#ffffff',
     border: 'none',
-    padding: '8px 16px',
+    padding: '9px 16px',
     borderRadius: '8px',
     fontWeight: '700',
     fontSize: '13px',
@@ -433,6 +543,26 @@ const styles = {
     alignItems: 'center',
     gap: '6px',
     cursor: 'pointer',
+  },
+  successBanner: {
+    padding: '12px 16px',
+    borderRadius: '10px',
+    backgroundColor: '#ecfccb',
+    border: '1px solid #bef264',
+    color: '#3f6212',
+    fontSize: '14px',
+    fontWeight: '600',
+    marginBottom: '20px',
+  },
+  errorBanner: {
+    padding: '12px 16px',
+    borderRadius: '10px',
+    backgroundColor: '#fee2e2',
+    border: '1px solid #fca5a5',
+    color: '#991b1b',
+    fontSize: '14px',
+    fontWeight: '600',
+    marginBottom: '20px',
   },
   card: {
     backgroundColor: '#ffffff',
@@ -463,6 +593,8 @@ const styles = {
     display: 'flex',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: '12px',
+    flexWrap: 'wrap',
   },
   matchTeams: {
     margin: 0,
@@ -474,6 +606,11 @@ const styles = {
     fontSize: '13px',
     color: '#6b7280',
   },
+  itemActions: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '10px',
+  },
   statusBadge: {
     backgroundColor: '#d1fae5',
     color: '#065f46',
@@ -481,6 +618,17 @@ const styles = {
     borderRadius: '999px',
     fontSize: '11px',
     fontWeight: '700',
+  },
+  deleteBtn: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: '7px 9px',
+    backgroundColor: '#fee2e2',
+    color: '#dc2626',
+    border: '1px solid #fecaca',
+    borderRadius: '8px',
+    cursor: 'pointer',
   },
   modalBackdrop: {
     position: 'fixed',
@@ -499,7 +647,7 @@ const styles = {
     backgroundColor: '#ffffff',
     padding: '24px',
     borderRadius: '14px',
-    maxWidth: '400px',
+    maxWidth: '420px',
     width: '100%',
   },
   modalTitle: {
@@ -511,6 +659,24 @@ const styles = {
     display: 'flex',
     flexDirection: 'column',
     gap: '16px',
+  },
+  timePickerContainer: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '8px',
+  },
+  selectInput: {
+    padding: '10px 12px',
+    borderRadius: '8px',
+    border: '1px solid #d1d5db',
+    fontSize: '14px',
+    backgroundColor: '#fff',
+    flex: 1,
+  },
+  timeSeparator: {
+    fontSize: '18px',
+    fontWeight: 'bold',
+    color: '#374151',
   },
   formGroup: {
     display: 'flex',

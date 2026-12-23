@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { supabase } from './supabaseClient';
 
 export default function CreateNewMatch({ onNav, currentRole = 'organizer' }) {
@@ -8,8 +8,29 @@ export default function CreateNewMatch({ onNav, currentRole = 'organizer' }) {
   const [venue, setVenue] = useState('');
   const [loading, setLoading] = useState(false);
   const [feedback, setFeedback] = useState({ type: '', text: '' });
+  const [recentMatches, setRecentMatches] = useState([]);
 
   const isOrganizer = currentRole === 'organizer';
+
+  const fetchRecentMatches = async () => {
+    try {
+      const { data, error } = await supabase
+        .from('matches')
+        .select('*')
+        .order('id', { ascending: false })
+        .limit(5);
+
+      if (!error && data) {
+        setRecentMatches(data);
+      }
+    } catch (err) {
+      console.error('Error fetching recent matches:', err);
+    }
+  };
+
+  useEffect(() => {
+    fetchRecentMatches();
+  }, []);
 
   const handleCreateMatch = async (e) => {
     e.preventDefault();
@@ -39,12 +60,14 @@ export default function CreateNewMatch({ onNav, currentRole = 'organizer' }) {
           venue: venue.trim() || null,
           status: 'upcoming',
           current_innings: 1,
+          match_date: new Date().toISOString().split('T')[0],
         },
       ]);
 
       if (error) throw error;
 
       setFeedback({ type: 'success', text: 'New match created successfully! Redirecting to Live Scoreboard...' });
+      fetchRecentMatches();
       setTimeout(() => {
         if (onNav) onNav('scoreboard');
       }, 900);
@@ -56,6 +79,61 @@ export default function CreateNewMatch({ onNav, currentRole = 'organizer' }) {
       console.error(err);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleFormCancel = () => {
+    setTeamA('');
+    setTeamB('');
+    setOvers('20');
+    setVenue('');
+    setFeedback({ type: '', text: '' });
+    if (onNav) onNav('dashboard');
+  };
+
+  const handleCancelMatch = async (matchId) => {
+    if (!isOrganizer) return;
+    const confirmed = window.confirm('Are you sure you want to cancel this match?');
+    if (!confirmed) return;
+
+    try {
+      const { error } = await supabase
+        .from('matches')
+        .update({ status: 'cancelled' })
+        .eq('id', matchId);
+
+      if (error) throw error;
+
+      setFeedback({ type: 'success', text: 'Match cancelled successfully.' });
+      fetchRecentMatches();
+    } catch (err) {
+      setFeedback({
+        type: 'error',
+        text: `Failed to cancel match: ${err.message || 'Please try again.'}`,
+      });
+    }
+  };
+
+  const handleDeleteMatch = async (matchId) => {
+    if (!isOrganizer) return;
+    const confirmed = window.confirm('Are you sure you want to PERMANENTLY delete this match record?');
+    if (!confirmed) return;
+
+    try {
+      const { error } = await supabase
+        .from('matches')
+        .delete()
+        .eq('id', matchId);
+
+      if (error) throw error;
+
+      setFeedback({ type: 'success', text: 'Match permanently deleted.' });
+      fetchRecentMatches();
+    } catch (err) {
+      setFeedback({
+        type: 'error',
+        text: `Failed to delete match: ${err.message || 'Please try again.'}`,
+      });
     }
   };
 
@@ -205,22 +283,84 @@ export default function CreateNewMatch({ onNav, currentRole = 'organizer' }) {
                 />
               </div>
 
-              <button
-                type="submit"
-                disabled={loading}
-                style={{
-                  ...styles.submitBtn,
-                  opacity: loading ? 0.7 : 1,
-                  cursor: loading ? 'not-allowed' : 'pointer',
-                }}
-              >
-                {loading ? 'Creating...' : '+ Create & Start Match'}
-              </button>
+              <div style={styles.btnRow}>
+                <button
+                  type="submit"
+                  disabled={loading}
+                  style={{
+                    ...styles.submitBtn,
+                    opacity: loading ? 0.7 : 1,
+                    cursor: loading ? 'not-allowed' : 'pointer',
+                  }}
+                >
+                  {loading ? 'Creating...' : '+ Create & Start Match'}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleFormCancel}
+                  disabled={loading}
+                  style={styles.cancelFormBtn}
+                >
+                  Cancel
+                </button>
+              </div>
             </form>
           </div>
         ) : (
           <div style={styles.viewOnlyCard}>
             <strong>View-Only Mode:</strong> Only organizers can create new matches.
+          </div>
+        )}
+
+        {/* Recent Matches with Cancel & Delete Options */}
+        {recentMatches.length > 0 && (
+          <div style={{ ...styles.card, marginTop: '24px' }}>
+            <h2 style={styles.sectionTitle}>Recent Matches</h2>
+            <div style={styles.matchList}>
+              {recentMatches.map((m) => (
+                <div key={m.id} style={styles.matchItem}>
+                  <div>
+                    <div style={styles.matchTeams}>
+                      {m.team_a} vs {m.team_b}
+                    </div>
+                    <div style={styles.matchMeta}>
+                      {m.overs} Overs {m.venue ? `• ${m.venue}` : ''}
+                    </div>
+                  </div>
+                  <div style={styles.matchActions}>
+                    <span
+                      style={
+                        m.status === 'cancelled'
+                          ? styles.cancelledBadge
+                          : styles.statusBadge
+                      }
+                    >
+                      {(m.status || 'upcoming').toUpperCase()}
+                    </span>
+                    {isOrganizer && (
+                      <>
+                        {m.status !== 'cancelled' && m.status !== 'completed' && (
+                          <button
+                            type="button"
+                            onClick={() => handleCancelMatch(m.id)}
+                            style={styles.cancelMatchBtn}
+                          >
+                            Cancel
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteMatch(m.id)}
+                          style={styles.deleteMatchBtn}
+                        >
+                          Delete
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>
         )}
       </main>
@@ -415,8 +555,13 @@ const styles = {
     backgroundColor: '#ffffff',
     outline: 'none',
   },
-  submitBtn: {
+  btnRow: {
+    display: 'flex',
+    gap: '12px',
     marginTop: '6px',
+  },
+  submitBtn: {
+    flex: 1,
     padding: '12px 20px',
     backgroundColor: '#b7e849',
     color: '#0e2418',
@@ -424,5 +569,88 @@ const styles = {
     borderRadius: '8px',
     fontWeight: '700',
     fontSize: '15px',
+  },
+  cancelFormBtn: {
+    padding: '12px 20px',
+    backgroundColor: '#f3f4f6',
+    color: '#374151',
+    border: '1px solid #d1d5db',
+    borderRadius: '8px',
+    fontWeight: '600',
+    fontSize: '14px',
+    cursor: 'pointer',
+  },
+  sectionTitle: {
+    margin: '0 0 14px 0',
+    fontSize: '16px',
+    fontWeight: '700',
+    color: '#0e2418',
+  },
+  matchList: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '10px',
+  },
+  matchItem: {
+    display: 'flex',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    padding: '12px 14px',
+    borderRadius: '10px',
+    backgroundColor: '#f9fafb',
+    border: '1px solid #e5e7eb',
+    gap: '12px',
+    flexWrap: 'wrap',
+  },
+  matchTeams: {
+    fontSize: '14px',
+    fontWeight: '700',
+    color: '#111827',
+  },
+  matchMeta: {
+    fontSize: '12px',
+    color: '#6b7280',
+    marginTop: '2px',
+  },
+  matchActions: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '10px',
+  },
+  statusBadge: {
+    fontSize: '11px',
+    fontWeight: '700',
+    padding: '4px 8px',
+    borderRadius: '6px',
+    backgroundColor: '#e0f2fe',
+    color: '#0369a1',
+  },
+  cancelledBadge: {
+    fontSize: '11px',
+    fontWeight: '700',
+    padding: '4px 8px',
+    borderRadius: '6px',
+    backgroundColor: '#fee2e2',
+    color: '#991b1b',
+  },
+  cancelMatchBtn: {
+    padding: '6px 12px',
+    backgroundColor: '#fee2e2',
+    color: '#dc2626',
+    border: '1px solid #fecaca',
+    borderRadius: '6px',
+    fontSize: '12px',
+    fontWeight: '600',
+    cursor: 'pointer',
+  },
+  deleteMatchBtn: {
+    padding: '6px 12px',
+    backgroundColor: '#f87171',
+    color: '#ffffff',
+    border: 'none',
+    borderRadius: '6px',
+    fontSize: '12px',
+    fontWeight: '600',
+    cursor: 'pointer',
   },
 };

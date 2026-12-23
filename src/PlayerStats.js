@@ -33,6 +33,24 @@ export default function PlayerStats({ onNav, currentRole = 'organizer' }) {
     fetchStats();
   }, []);
 
+  // 1. Batsman (Runs)
+  const topRuns = [...stats]
+    .sort((a, b) => (b.runs || 0) - (a.runs || 0))
+    .slice(0, 5);
+  const maxRuns = Math.max(...topRuns.map((s) => s.runs || 0), 1);
+
+  // 2. Bowler (Wickets)
+  const topWickets = [...stats]
+    .sort((a, b) => (b.wickets || 0) - (a.wickets || 0))
+    .slice(0, 5);
+  const maxWickets = Math.max(...topWickets.map((s) => s.wickets || 0), 1);
+
+  // 3. Match (Matches Played)
+  const topMatches = [...stats]
+    .sort((a, b) => (b.matches || 0) - (a.matches || 0))
+    .slice(0, 5);
+  const maxMatches = Math.max(...topMatches.map((s) => s.matches || 0), 1);
+
   const sidebar = (
     <aside style={styles.sidebar}>
       <div style={styles.brand}>
@@ -133,6 +151,95 @@ export default function PlayerStats({ onNav, currentRole = 'organizer' }) {
             Performance overview of all Pigilam Cricket Club players.
           </p>
         </div>
+
+        {/* 3 Charts Section: Batsman, Bowler, Match */}
+        {stats.length > 0 && (
+          <div style={styles.chartsGrid}>
+            {/* 1. Batsman Chart */}
+            <div style={styles.chartCard}>
+              <h3 style={styles.chartTitle}>Top Run Scorers (Batsman)</h3>
+              <div style={styles.chartList}>
+                {topRuns.map((stat) => {
+                  const name = stat.players?.name || 'Unknown';
+                  const runs = stat.runs || 0;
+                  const pct = Math.round((runs / maxRuns) * 100);
+                  return (
+                    <div key={`runs-${stat.id}`} style={styles.chartRow}>
+                      <div style={styles.chartLabelRow}>
+                        <span style={styles.chartPlayerName}>{name}</span>
+                        <span style={styles.chartValue}>{runs} runs</span>
+                      </div>
+                      <div style={styles.barTrack}>
+                        <div
+                          style={{
+                            ...styles.barFillRuns,
+                            width: `${runs > 0 ? Math.max(pct, 6) : 0}%`,
+                          }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* 2. Bowler Chart */}
+            <div style={styles.chartCard}>
+              <h3 style={styles.chartTitle}>Top Wicket Takers (Bowler)</h3>
+              <div style={styles.chartList}>
+                {topWickets.map((stat) => {
+                  const name = stat.players?.name || 'Unknown';
+                  const wickets = stat.wickets || 0;
+                  const pct = Math.round((wickets / maxWickets) * 100);
+                  return (
+                    <div key={`wkts-${stat.id}`} style={styles.chartRow}>
+                      <div style={styles.chartLabelRow}>
+                        <span style={styles.chartPlayerName}>{name}</span>
+                        <span style={styles.chartValue}>{wickets} wkts</span>
+                      </div>
+                      <div style={styles.barTrack}>
+                        <div
+                          style={{
+                            ...styles.barFillWickets,
+                            width: `${wickets > 0 ? Math.max(pct, 6) : 0}%`,
+                          }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* 3. Match Chart */}
+            <div style={styles.chartCard}>
+              <h3 style={styles.chartTitle}>Most Matches Played (Match)</h3>
+              <div style={styles.chartList}>
+                {topMatches.map((stat) => {
+                  const name = stat.players?.name || 'Unknown';
+                  const matches = stat.matches || 0;
+                  const pct = Math.round((matches / maxMatches) * 100);
+                  return (
+                    <div key={`matches-${stat.id}`} style={styles.chartRow}>
+                      <div style={styles.chartLabelRow}>
+                        <span style={styles.chartPlayerName}>{name}</span>
+                        <span style={styles.chartValue}>{matches} mat</span>
+                      </div>
+                      <div style={styles.barTrack}>
+                        <div
+                          style={{
+                            ...styles.barFillMatches,
+                            width: `${matches > 0 ? Math.max(pct, 6) : 0}%`,
+                          }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        )}
 
         <div style={styles.card}>
           <h2 style={styles.cardTitle}>Squad Stats ({stats.length})</h2>
@@ -318,6 +425,74 @@ const styles = {
     backgroundColor: '#dbeafe',
     color: '#1e40af',
     letterSpacing: '0.5px',
+  },
+  chartsGrid: {
+    display: 'grid',
+    gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
+    gap: '20px',
+    marginBottom: '24px',
+  },
+  chartCard: {
+    backgroundColor: '#ffffff',
+    borderRadius: '14px',
+    padding: '20px 24px',
+    border: '1px solid #e5e7eb',
+    boxShadow: '0 1px 3px rgba(0, 0, 0, 0.04)',
+  },
+  chartTitle: {
+    margin: '0 0 16px 0',
+    fontSize: '15px',
+    fontWeight: '700',
+    color: '#0e2418',
+  },
+  chartList: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '14px',
+  },
+  chartRow: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '6px',
+  },
+  chartLabelRow: {
+    display: 'flex',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    fontSize: '13px',
+  },
+  chartPlayerName: {
+    fontWeight: '600',
+    color: '#111827',
+  },
+  chartValue: {
+    fontWeight: '700',
+    color: '#0e2418',
+  },
+  barTrack: {
+    width: '100%',
+    height: '10px',
+    backgroundColor: '#f3f4f6',
+    borderRadius: '999px',
+    overflow: 'hidden',
+  },
+  barFillRuns: {
+    height: '100%',
+    backgroundColor: '#0e2418',
+    borderRadius: '999px',
+    transition: 'width 0.4s ease',
+  },
+  barFillWickets: {
+    height: '100%',
+    backgroundColor: '#84cc16',
+    borderRadius: '999px',
+    transition: 'width 0.4s ease',
+  },
+  barFillMatches: {
+    height: '100%',
+    backgroundColor: '#0284c7',
+    borderRadius: '999px',
+    transition: 'width 0.4s ease',
   },
   card: {
     backgroundColor: '#ffffff',

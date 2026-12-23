@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { supabase } from './supabaseClient';
-import { Trophy, Plus, Calendar, Users, Target } from 'lucide-react';
+import { Trophy, Plus, Calendar, Target } from 'lucide-react';
 
 export default function Tournaments({ onNav, currentRole = 'organizer' }) {
   const [tournaments, setTournaments] = useState([]);
@@ -116,6 +116,7 @@ export default function Tournaments({ onNav, currentRole = 'organizer' }) {
             <span style={styles.liveDot}></span>
           </div>
           <div style={{ ...styles.navItem, ...styles.navItemActive }} onClick={() => onNav('tournaments')}>Tournaments</div>
+          <div style={styles.navItem} onClick={() => onNav('points-table')}>Points Table</div>
           <div style={styles.navItem} onClick={() => onNav('roster')}>Player Roster</div>
           {isOrganizer && <div style={styles.navItem} onClick={() => onNav('teams')}>Team Division</div>}
           <div style={styles.navItem} onClick={() => onNav('schedule')}>Schedule</div>

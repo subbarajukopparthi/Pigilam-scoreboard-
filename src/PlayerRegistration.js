@@ -5,11 +5,15 @@ export default function PlayerRegistration({ onNav, currentRole = 'organizer' })
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [role, setRole] = useState('Batsman');
+  const [team, setTeam] = useState('');
   const [photo, setPhoto] = useState(null);
+  const [existingPhotoUrl, setExistingPhotoUrl] = useState(null);
+  const [editingId, setEditingId] = useState(null);
   const [loading, setLoading] = useState(false);
   const [feedback, setFeedback] = useState({ type: '', text: '' });
   const [players, setPlayers] = useState([]);
   const fileInputRef = useRef(null);
+  const formRef = useRef(null);
 
   const isOrganizer = currentRole === 'organizer';
 
@@ -28,7 +32,35 @@ export default function PlayerRegistration({ onNav, currentRole = 'organizer' })
     }
   };
 
-  const handleRegister = async (e) => {
+  const resetForm = () => {
+    setName('');
+    setPhone('');
+    setRole('Batsman');
+    setTeam('');
+    setPhoto(null);
+    setExistingPhotoUrl(null);
+    setEditingId(null);
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
+  };
+
+  const handleEdit = (player) => {
+    setEditingId(player.id);
+    setName(player.name || '');
+    setPhone(player.phone || '');
+    setRole(player.role || 'Batsman');
+    setTeam(player.team === 'Unassigned' ? '' : player.team || '');
+    setExistingPhotoUrl(player.photo_url || player.photo || null);
+    setPhoto(null);
+    setFeedback({ type: '', text: '' });
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
+    formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
+
+  const handleSubmit = async (e) => {
     e.preventDefault();
     if (!name.trim()) return;
 
@@ -36,7 +68,7 @@ export default function PlayerRegistration({ onNav, currentRole = 'organizer' })
     setFeedback({ type: '', text: '' });
 
     try {
-      let photoUrl = null;
+      let photoUrl = existingPhotoUrl;
 
       if (photo) {
         const fileName = `${Date.now()}-${photo.name}`;
@@ -58,27 +90,39 @@ export default function PlayerRegistration({ onNav, currentRole = 'organizer' })
         }
       }
 
-      const { error: insertError } = await supabase.from('players').insert([
-        {
-          name: name.trim(),
-          phone: phone.trim(),
-          role,
-          photo_url: photoUrl,
-        },
-      ]);
+      const playerPayload = {
+        name: name.trim(),
+        phone: phone.trim(),
+        role,
+        team: team.trim() || 'Unassigned',
+        photo_url: photoUrl,
+      };
 
-      if (insertError) {
-        setFeedback({ type: 'error', text: 'Registration error: ' + insertError.message });
-      } else {
-        setFeedback({ type: 'success', text: 'Player registered successfully!' });
-        setName('');
-        setPhone('');
-        setRole('Batsman');
-        setPhoto(null);
-        if (fileInputRef.current) {
-          fileInputRef.current.value = '';
+      if (editingId) {
+        const { error: updateError } = await supabase
+          .from('players')
+          .update(playerPayload)
+          .eq('id', editingId);
+
+        if (updateError) {
+          setFeedback({ type: 'error', text: 'Update error: ' + updateError.message });
+        } else {
+          setFeedback({ type: 'success', text: 'Player updated successfully!' });
+          resetForm();
+          fetchPlayers();
         }
-        fetchPlayers();
+      } else {
+        const { error: insertError } = await supabase
+          .from('players')
+          .insert([playerPayload]);
+
+        if (insertError) {
+          setFeedback({ type: 'error', text: 'Registration error: ' + insertError.message });
+        } else {
+          setFeedback({ type: 'success', text: 'Player registered successfully!' });
+          resetForm();
+          fetchPlayers();
+        }
       }
     } catch (err) {
       console.error('Unexpected error:', err);
@@ -172,7 +216,7 @@ export default function PlayerRegistration({ onNav, currentRole = 'organizer' })
             </span>
           </div>
           <p style={styles.pageSubtitle}>
-            Register new Pigilam Cricket Club players with their contact details and photo.
+            Register new Pigilam Cricket Club players with their contact details, team, and photo.
           </p>
         </div>
 
@@ -186,10 +230,12 @@ export default function PlayerRegistration({ onNav, currentRole = 'organizer' })
           </div>
         )}
 
-        {/* Registration Form Card */}
-        <div style={styles.card}>
-          <h2 style={styles.cardTitle}>New Player Details</h2>
-          <form onSubmit={handleRegister} style={styles.form}>
+        {/* Registration / Edit Form Card */}
+        <div ref={formRef} style={styles.card}>
+          <h2 style={styles.cardTitle}>
+            {editingId ? 'Edit Player Details' : 'New Player Details'}
+          </h2>
+          <form onSubmit={handleSubmit} style={styles.form}>
             <div style={styles.inputGroup}>
               <label style={styles.label}>Player Name *</label>
               <input
@@ -229,6 +275,17 @@ export default function PlayerRegistration({ onNav, currentRole = 'organizer' })
             </div>
 
             <div style={styles.inputGroup}>
+              <label style={styles.label}>Team Name</label>
+              <input
+                type="text"
+                placeholder="e.g. Team A, Team B, Pigilam CC"
+                value={team}
+                onChange={(e) => setTeam(e.target.value)}
+                style={styles.input}
+              />
+            </div>
+
+            <div style={styles.inputGroup}>
               <label style={styles.label}>Profile Photo (Optional)</label>
               <input
                 ref={fileInputRef}
@@ -239,17 +296,35 @@ export default function PlayerRegistration({ onNav, currentRole = 'organizer' })
               />
             </div>
 
-            <button
-              type="submit"
-              disabled={loading}
-              style={{
-                ...styles.submitBtn,
-                opacity: loading ? 0.7 : 1,
-                cursor: loading ? 'not-allowed' : 'pointer',
-              }}
-            >
-              {loading ? 'Registering...' : '+ Register Player'}
-            </button>
+            <div style={styles.formActions}>
+              <button
+                type="submit"
+                disabled={loading}
+                style={{
+                  ...styles.submitBtn,
+                  opacity: loading ? 0.7 : 1,
+                  cursor: loading ? 'not-allowed' : 'pointer',
+                }}
+              >
+                {loading
+                  ? editingId
+                    ? 'Updating...'
+                    : 'Registering...'
+                  : editingId
+                  ? 'Update Player'
+                  : '+ Register Player'}
+              </button>
+
+              {editingId && (
+                <button
+                  type="button"
+                  onClick={resetForm}
+                  style={styles.cancelBtn}
+                >
+                  Cancel
+                </button>
+              )}
+            </div>
           </form>
         </div>
 
@@ -275,8 +350,19 @@ export default function PlayerRegistration({ onNav, currentRole = 'organizer' })
                     </div>
                   )}
                   <h4 style={styles.playerName}>{p.name}</h4>
-                  <span style={styles.roleBadge}>{p.role || 'Player'}</span>
+                  <div style={styles.badgesRow}>
+                    <span style={styles.roleBadge}>{p.role || 'Player'}</span>
+                    <span style={styles.teamBadge}>{p.team || 'Unassigned'}</span>
+                  </div>
                   <p style={styles.phoneText}>{p.phone}</p>
+                  {isOrganizer && (
+                    <button
+                      onClick={() => handleEdit(p)}
+                      style={styles.editBtn}
+                    >
+                      Edit
+                    </button>
+                  )}
                 </div>
               );
             })}
@@ -475,7 +561,13 @@ const styles = {
     fontSize: '13px',
     color: '#374151',
   },
+  formActions: {
+    display: 'flex',
+    gap: '10px',
+    marginTop: '6px',
+  },
   submitBtn: {
+    flex: 1,
     padding: '11px 20px',
     backgroundColor: '#0e2418',
     color: '#b7e849',
@@ -483,7 +575,16 @@ const styles = {
     borderRadius: '8px',
     fontWeight: '700',
     fontSize: '14px',
-    marginTop: '6px',
+  },
+  cancelBtn: {
+    padding: '11px 18px',
+    backgroundColor: '#f3f4f6',
+    color: '#374151',
+    border: '1px solid #d1d5db',
+    borderRadius: '8px',
+    fontWeight: '600',
+    fontSize: '14px',
+    cursor: 'pointer',
   },
   sectionHeading: {
     margin: '28px 0 14px 0',
@@ -502,7 +603,7 @@ const styles = {
   },
   grid: {
     display: 'grid',
-    gridTemplateColumns: 'repeat(auto-fill, minmax(170px, 1fr))',
+    gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))',
     gap: '16px',
   },
   playerCard: {
@@ -539,6 +640,13 @@ const styles = {
     fontSize: '15px',
     color: '#111827',
   },
+  badgesRow: {
+    display: 'flex',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    gap: '6px',
+    marginBottom: '6px',
+  },
   roleBadge: {
     display: 'inline-block',
     backgroundColor: '#ecfccb',
@@ -547,11 +655,29 @@ const styles = {
     borderRadius: '12px',
     fontSize: '11px',
     fontWeight: '700',
-    marginBottom: '6px',
+  },
+  teamBadge: {
+    display: 'inline-block',
+    backgroundColor: '#e0f2fe',
+    color: '#0369a1',
+    padding: '2px 10px',
+    borderRadius: '12px',
+    fontSize: '11px',
+    fontWeight: '700',
   },
   phoneText: {
-    margin: 0,
+    margin: '0 0 10px 0',
     fontSize: '12px',
     color: '#6b7280',
+  },
+  editBtn: {
+    padding: '5px 14px',
+    backgroundColor: '#f3f4f6',
+    color: '#0e2418',
+    border: '1px solid #d1d5db',
+    borderRadius: '6px',
+    cursor: 'pointer',
+    fontSize: '12px',
+    fontWeight: '600',
   },
 };

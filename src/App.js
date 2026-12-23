@@ -16,6 +16,7 @@ import CreateNewMatch from './CreateNewMatch';
 import RoleSwitcher from './RoleSwitcher';
 import Tournaments from './Tournaments';
 import PlayerProfile from './PlayerProfile';
+import PointsTable from './PointsTable';
 
 export default function App() {
   const [user, setUser] = useState(null);
@@ -25,6 +26,10 @@ export default function App() {
   const [isDarkMode, setIsDarkMode] = useState(() => {
     return localStorage.getItem('theme') === 'dark';
   });
+
+  const isPublicLiveView =
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('live') === 'true';
 
   useEffect(() => {
     if (isDarkMode) {
@@ -119,6 +124,16 @@ export default function App() {
     </button>
   );
 
+  // Allow anyone with ?live=true link to watch live score without logging in
+  if (isPublicLiveView) {
+    return (
+      <>
+        <Scoreboard onNav={setActivePage} currentRole="player" />
+        {toggleButton}
+      </>
+    );
+  }
+
   if (!user) {
     return (
       <>
@@ -134,6 +149,7 @@ export default function App() {
       {activePage === 'new-match' && <CreateNewMatch onNav={setActivePage} currentRole={userRole} />}
       {activePage === 'scoreboard' && <Scoreboard onNav={setActivePage} currentRole={userRole} />}
       {activePage === 'tournaments' && <Tournaments onNav={setActivePage} currentRole={userRole} />}
+      {activePage === 'points-table' && <PointsTable onNav={setActivePage} currentRole={userRole} />}
       {activePage === 'profile' && <PlayerProfile playerId={user.id} onNav={setActivePage} currentRole={userRole} />}
       {activePage === 'schedule' && <Schedule onNav={setActivePage} currentRole={userRole} />}
       {activePage === 'roster' && <PlayerRoster onNav={setActivePage} currentRole={userRole} />}

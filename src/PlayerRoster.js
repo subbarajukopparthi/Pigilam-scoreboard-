@@ -8,7 +8,9 @@ export default function PlayerRoster({ onNav, currentRole = 'organizer' }) {
   const [role, setRole] = useState('Batsman');
   const [team, setTeam] = useState('');
   const [photo, setPhoto] = useState('');
+  const [editingId, setEditingId] = useState(null);
   const fileInputRef = useRef(null);
+  const formCardRef = useRef(null);
 
   const isOrganizer = currentRole === 'organizer';
 
@@ -34,10 +36,7 @@ export default function PlayerRoster({ onNav, currentRole = 'organizer' }) {
 
   const handleFileChange = (e) => {
     const file = e.target.files[0];
-    if (!file) {
-      setPhoto('');
-      return;
-    }
+    if (!file) return;
 
     const reader = new FileReader();
     reader.onloadend = () => {
@@ -46,29 +45,61 @@ export default function PlayerRoster({ onNav, currentRole = 'organizer' }) {
     reader.readAsDataURL(file);
   };
 
-  const handleAddPlayer = async (e) => {
+  const resetForm = () => {
+    setName('');
+    setRole('Batsman');
+    setTeam('');
+    setPhoto('');
+    setEditingId(null);
+    if (fileInputRef.current) fileInputRef.current.value = '';
+  };
+
+  const handleSubmit = async (e) => {
     e.preventDefault();
     if (!name.trim() || !isOrganizer) return;
 
-    const { error } = await supabase
-      .from('players')
-      .insert([{
-        name: name.trim(),
-        role,
-        team: team.trim() || 'Unassigned',
-        photo: photo || null
-      }]);
+    const playerData = {
+      name: name.trim(),
+      role,
+      team: team.trim() || 'Unassigned',
+      photo: photo || null,
+    };
 
-    if (error) {
-      alert('Error adding player: ' + error.message);
+    if (editingId) {
+      // Update existing player
+      const { error } = await supabase
+        .from('players')
+        .update(playerData)
+        .eq('id', editingId);
+
+      if (error) {
+        alert('Error updating player: ' + error.message);
+      } else {
+        resetForm();
+        fetchPlayers();
+      }
     } else {
-      setName('');
-      setRole('Batsman');
-      setTeam('');
-      setPhoto('');
-      if (fileInputRef.current) fileInputRef.current.value = '';
-      fetchPlayers();
+      // Add new player
+      const { error } = await supabase.from('players').insert([playerData]);
+
+      if (error) {
+        alert('Error adding player: ' + error.message);
+      } else {
+        resetForm();
+        fetchPlayers();
+      }
     }
+  };
+
+  const handleEdit = (player) => {
+    if (!isOrganizer) return;
+    setEditingId(player.id);
+    setName(player.name || '');
+    setRole(player.role || 'Batsman');
+    setTeam(player.team === 'Unassigned' ? '' : player.team || '');
+    setPhoto(player.photo || '');
+    if (fileInputRef.current) fileInputRef.current.value = '';
+    formCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   };
 
   const handleDelete = async (id) => {
@@ -80,9 +111,25 @@ export default function PlayerRoster({ onNav, currentRole = 'organizer' }) {
     if (error) {
       alert('Error deleting player: ' + error.message);
     } else {
+      if (editingId === id) resetForm();
       fetchPlayers();
     }
   };
+
+  // చార్ట్‌ల కోసం రోల్ & టీమ్ గణాంకాలు
+  const roleCounts = players.reduce((acc, p) => {
+    const r = p.role || 'Other';
+    acc[r] = (acc[r] || 0) + 1;
+    return acc;
+  }, {});
+  const maxRoleCount = Math.max(...Object.values(roleCounts), 1);
+
+  const teamCounts = players.reduce((acc, p) => {
+    const t = p.team || 'Unassigned';
+    acc[t] = (acc[t] || 0) + 1;
+    return acc;
+  }, {});
+  const maxTeamCount = Math.max(...Object.values(teamCounts), 1);
 
   const sidebar = (
     <aside style={styles.sidebar}>
@@ -184,11 +231,68 @@ export default function PlayerRoster({ onNav, currentRole = 'organizer' }) {
           </p>
         </div>
 
-        {/* Add Player Form (Organizers only) */}
+        {/* Squad Breakdown Charts */}
+        {players.length > 0 && (
+          <div style={styles.chartsGrid}>
+            <div style={styles.chartCard}>
+              <h3 style={styles.chartTitle}>Players by Role</h3>
+              <div style={styles.chartList}>
+                {Object.entries(roleCounts).map(([roleName, count]) => {
+                  const pct = Math.round((count / maxRoleCount) * 100);
+                  return (
+                    <div key={roleName} style={styles.chartRow}>
+                      <div style={styles.chartLabelRow}>
+                        <span style={styles.chartLabel}>{roleName}</span>
+                        <span style={styles.chartValue}>{count}</span>
+                      </div>
+                      <div style={styles.barTrack}>
+                        <div
+                          style={{
+                            ...styles.barFillRole,
+                            width: `${Math.max(pct, 8)}%`,
+                          }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div style={styles.chartCard}>
+              <h3 style={styles.chartTitle}>Players by Team</h3>
+              <div style={styles.chartList}>
+                {Object.entries(teamCounts).map(([teamName, count]) => {
+                  const pct = Math.round((count / maxTeamCount) * 100);
+                  return (
+                    <div key={teamName} style={styles.chartRow}>
+                      <div style={styles.chartLabelRow}>
+                        <span style={styles.chartLabel}>{teamName}</span>
+                        <span style={styles.chartValue}>{count}</span>
+                      </div>
+                      <div style={styles.barTrack}>
+                        <div
+                          style={{
+                            ...styles.barFillTeam,
+                            width: `${Math.max(pct, 8)}%`,
+                          }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Add / Edit Player Form (Organizers only) */}
         {isOrganizer ? (
-          <div style={styles.card}>
-            <h2 style={styles.cardTitle}>Add New Player</h2>
-            <form onSubmit={handleAddPlayer} style={styles.form}>
+          <div ref={formCardRef} style={styles.card}>
+            <h2 style={styles.cardTitle}>
+              {editingId ? 'Edit Player' : 'Add New Player'}
+            </h2>
+            <form onSubmit={handleSubmit} style={styles.form}>
               <input
                 type="text"
                 placeholder="Player Name"
@@ -221,21 +325,44 @@ export default function PlayerRoster({ onNav, currentRole = 'organizer' }) {
                 onChange={handleFileChange}
                 style={styles.fileInput}
               />
-              <button type="submit" style={styles.submitBtn}>
-                Add Player
-              </button>
+              <div style={styles.formActions}>
+                <button type="submit" style={styles.submitBtn}>
+                  {editingId ? 'Update Player' : 'Add Player'}
+                </button>
+                {editingId && (
+                  <button
+                    type="button"
+                    onClick={resetForm}
+                    style={styles.cancelBtn}
+                  >
+                    Cancel
+                  </button>
+                )}
+              </div>
             </form>
 
             {photo && (
               <div style={styles.previewBox}>
                 <img src={photo} alt="Preview" style={styles.previewImg} />
-                <span style={{ fontSize: '13px', color: '#4b5563' }}>Photo selected</span>
+                <span style={{ fontSize: '13px', color: '#4b5563' }}>
+                  Photo selected
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPhoto('');
+                    if (fileInputRef.current) fileInputRef.current.value = '';
+                  }}
+                  style={styles.removePhotoBtn}
+                >
+                  Remove
+                </button>
               </div>
             )}
           </div>
         ) : (
           <div style={styles.viewOnlyCard}>
-            <strong>View-Only Mode:</strong> Only organizers can add or remove players from the squad.
+            <strong>View-Only Mode:</strong> Only organizers can add, edit, or remove players from the squad.
           </div>
         )}
 
@@ -293,12 +420,20 @@ export default function PlayerRoster({ onNav, currentRole = 'organizer' }) {
                       </td>
                       {isOrganizer && (
                         <td style={styles.td}>
-                          <button
-                            onClick={() => handleDelete(player.id)}
-                            style={styles.deleteBtn}
-                          >
-                            Delete
-                          </button>
+                          <div style={styles.actionBtns}>
+                            <button
+                              onClick={() => handleEdit(player)}
+                              style={styles.editBtn}
+                            >
+                              Edit
+                            </button>
+                            <button
+                              onClick={() => handleDelete(player.id)}
+                              style={styles.deleteBtn}
+                            >
+                              Delete
+                            </button>
+                          </div>
                         </td>
                       )}
                     </tr>
@@ -428,6 +563,67 @@ const styles = {
     color: '#1e40af',
     letterSpacing: '0.5px',
   },
+  chartsGrid: {
+    display: 'grid',
+    gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
+    gap: '20px',
+    marginBottom: '24px',
+  },
+  chartCard: {
+    backgroundColor: '#ffffff',
+    borderRadius: '14px',
+    padding: '20px 24px',
+    border: '1px solid #e5e7eb',
+    boxShadow: '0 1px 3px rgba(0, 0, 0, 0.04)',
+  },
+  chartTitle: {
+    margin: '0 0 14px 0',
+    fontSize: '15px',
+    fontWeight: '700',
+    color: '#0e2418',
+  },
+  chartList: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '12px',
+  },
+  chartRow: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '5px',
+  },
+  chartLabelRow: {
+    display: 'flex',
+    justifyContent: 'space-between',
+    fontSize: '13px',
+  },
+  chartLabel: {
+    fontWeight: '600',
+    color: '#374151',
+  },
+  chartValue: {
+    fontWeight: '700',
+    color: '#0e2418',
+  },
+  barTrack: {
+    width: '100%',
+    height: '9px',
+    backgroundColor: '#f3f4f6',
+    borderRadius: '999px',
+    overflow: 'hidden',
+  },
+  barFillRole: {
+    height: '100%',
+    backgroundColor: '#0e2418',
+    borderRadius: '999px',
+    transition: 'width 0.35s ease',
+  },
+  barFillTeam: {
+    height: '100%',
+    backgroundColor: '#84cc16',
+    borderRadius: '999px',
+    transition: 'width 0.35s ease',
+  },
   viewOnlyCard: {
     backgroundColor: '#f9fafb',
     borderRadius: '12px',
@@ -457,6 +653,10 @@ const styles = {
     gap: '12px',
     alignItems: 'center',
   },
+  formActions: {
+    display: 'flex',
+    gap: '8px',
+  },
   input: {
     boxSizing: 'border-box',
     padding: '10px 12px',
@@ -483,12 +683,23 @@ const styles = {
     backgroundColor: '#f9fafb',
   },
   submitBtn: {
-    padding: '10px 20px',
+    flex: 1,
+    padding: '10px 16px',
     backgroundColor: '#0e2418',
     color: '#b7e849',
     border: 'none',
     borderRadius: '8px',
     fontWeight: '700',
+    cursor: 'pointer',
+    fontSize: '14px',
+  },
+  cancelBtn: {
+    padding: '10px 14px',
+    backgroundColor: '#f3f4f6',
+    color: '#374151',
+    border: '1px solid #d1d5db',
+    borderRadius: '8px',
+    fontWeight: '600',
     cursor: 'pointer',
     fontSize: '14px',
   },
@@ -504,6 +715,16 @@ const styles = {
     borderRadius: '50%',
     objectFit: 'cover',
     border: '2px solid #b7e849',
+  },
+  removePhotoBtn: {
+    padding: '4px 10px',
+    backgroundColor: '#f3f4f6',
+    color: '#dc2626',
+    border: '1px solid #e5e7eb',
+    borderRadius: '6px',
+    cursor: 'pointer',
+    fontSize: '12px',
+    fontWeight: '600',
   },
   table: {
     width: '100%',
@@ -581,6 +802,20 @@ const styles = {
     color: '#9d174d',
     padding: '4px 10px',
     borderRadius: '999px',
+    fontSize: '12px',
+    fontWeight: '600',
+  },
+  actionBtns: {
+    display: 'flex',
+    gap: '8px',
+  },
+  editBtn: {
+    padding: '6px 14px',
+    backgroundColor: '#e0f2fe',
+    color: '#0369a1',
+    border: '1px solid #bae6fd',
+    borderRadius: '8px',
+    cursor: 'pointer',
     fontSize: '12px',
     fontWeight: '600',
   },
